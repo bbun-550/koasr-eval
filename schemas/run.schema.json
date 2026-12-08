@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:koasr-eval:schema:run:0.1.0",
+  "title": "One resolved experiment run",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "run_id", "experiment_id", "run_kind", "status",
+    "dataset_id", "split", "manifest_sha256", "resolved_config_sha256",
+    "code_commit", "protocol_version", "normalizer_version", "started_at"
+  ],
+  "properties": {
+    "schema_version": {"const": "0.1.0"},
+    "run_id": {"type": "string", "minLength": 1},
+    "experiment_id": {"type": "string", "minLength": 1},
+    "run_kind": {"enum": ["data-smoke", "evaluation"]},
+    "status": {"enum": ["planned", "running", "completed", "failed"]},
+    "dataset_id": {"enum": ["ksponspeech", "zeroth-korean"]},
+    "split": {"enum": ["train", "dev", "eval_clean", "eval_other", "test"]},
+    "manifest_sha256": {"$ref": "#/$defs/sha256"},
+    "resolved_config_sha256": {"$ref": "#/$defs/sha256"},
+    "code_commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "protocol_version": {"type": "string", "minLength": 1},
+    "normalizer_version": {"type": "string", "minLength": 1},
+    "model_id": {"type": "string", "minLength": 1},
+    "model_revision": {"type": "string", "minLength": 1},
+    "pcm_policy": {"type": ["string", "null"]},
+    "python_version": {"type": "string", "minLength": 1},
+    "platform": {"type": "string", "minLength": 1},
+    "seed": {"type": ["integer", "null"]},
+    "started_at": {"type": "string", "format": "date-time"},
+    "completed_at": {"type": ["string", "null"], "format": "date-time"},
+    "failure_reason": {"type": ["string", "null"]}
+  },
+  "allOf": [
+    {"if": {"properties": {"run_kind": {"const": "evaluation"}}, "required": ["run_kind"]},
+     "then": {"required": ["model_id", "model_revision"], "properties": {"split": {"enum": ["eval_clean", "eval_other", "test"]}}}},
+    {"if": {"properties": {"status": {"const": "completed"}}, "required": ["status"]},
+     "then": {"required": ["completed_at"], "properties": {"completed_at": {"type": "string", "format": "date-time"}}}},
+    {"if": {"properties": {"dataset_id": {"const": "ksponspeech"}}, "required": ["dataset_id"]},
+     "then": {"properties": {"split": {"enum": ["train", "dev", "eval_clean", "eval_other"]}}}},
+    {"if": {"properties": {"dataset_id": {"const": "zeroth-korean"}}, "required": ["dataset_id"]},
+     "then": {"properties": {"split": {"enum": ["train", "test"]}}}}
+  ],
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  }
+}

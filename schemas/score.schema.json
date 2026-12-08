@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:koasr-eval:schema:score:0.1.0",
+  "title": "One per-sample, per-protocol score JSONL record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "run_id", "sample_id", "protocol_version",
+    "normalizer_version", "protocol_code", "status"
+  ],
+  "properties": {
+    "schema_version": {"const": "0.1.0"},
+    "run_id": {"type": "string", "minLength": 1},
+    "sample_id": {"type": "string", "minLength": 1},
+    "protocol_version": {"type": "string", "minLength": 1},
+    "normalizer_version": {"type": "string", "minLength": 1},
+    "protocol_code": {"enum": ["P1", "P2", "P3", "P4"]},
+    "evaluation_unit": {"enum": ["eojeol", "unicode-codepoint", "surface-pos-pair"]},
+    "status": {"enum": ["scored", "excluded"]},
+    "reference_normalized": {"type": "string"},
+    "hypothesis_normalized": {"type": "string"},
+    "normalization_events": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "substitutions": {"type": "integer", "minimum": 0},
+    "deletions": {"type": "integer", "minimum": 0},
+    "insertions": {"type": "integer", "minimum": 0},
+    "reference_units": {"type": "integer", "minimum": 1},
+    "error_rate": {"type": "number", "minimum": 0},
+    "exclusion_reason": {"type": "string", "minLength": 1}
+  },
+  "allOf": [
+    {"if": {"properties": {"status": {"const": "scored"}}, "required": ["status"]},
+     "then": {"required": [
+       "evaluation_unit", "reference_normalized", "hypothesis_normalized",
+       "normalization_events", "substitutions", "deletions", "insertions",
+       "reference_units", "error_rate"
+     ], "not": {"required": ["exclusion_reason"]}}},
+    {"if": {"properties": {"status": {"const": "excluded"}}, "required": ["status"]},
+     "then": {"required": ["exclusion_reason"], "not": {"anyOf": [
+       {"required": ["substitutions"]}, {"required": ["deletions"]},
+       {"required": ["insertions"]}, {"required": ["reference_units"]},
+       {"required": ["error_rate"]}
+     ]}}},
+    {"if": {"properties": {"protocol_code": {"const": "P1"}}, "required": ["protocol_code"]},
+     "then": {"properties": {"evaluation_unit": {"const": "eojeol"}}}},
+    {"if": {"properties": {"protocol_code": {"enum": ["P2", "P3"]}}, "required": ["protocol_code"]},
+     "then": {"properties": {"evaluation_unit": {"const": "unicode-codepoint"}}}}
+  ]
+}

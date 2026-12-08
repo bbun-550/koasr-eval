@@ -22,7 +22,7 @@ dependencies = ["PyYAML>=6,<7"]
 
 [project.optional-dependencies]
 data = ["pyarrow>=21,<22"]
-dev = ["pytest>=8.0", "ruff>=0.6"]
+dev = ["jsonschema>=4.25,<5", "pytest>=8.0", "ruff>=0.6"]
 
 [project.scripts]
 koasr-eval = "koasr_eval.cli:main"

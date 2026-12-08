@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:koasr-eval:schema:report:0.1.0",
+  "title": "One curated benchmark report for exactly one evaluation split",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "report_version", "run_id", "dataset_id", "split",
+    "model_id", "model_revision", "protocol_version", "normalizer_version",
+    "aggregation", "total_samples", "total_audio_seconds", "source_artifacts",
+    "protocol_results"
+  ],
+  "properties": {
+    "schema_version": {"const": "0.1.0"},
+    "report_version": {"type": "string", "minLength": 1},
+    "run_id": {"type": "string", "minLength": 1},
+    "dataset_id": {"enum": ["ksponspeech", "zeroth-korean"]},
+    "split": {"enum": ["eval_clean", "eval_other", "test"]},
+    "model_id": {"type": "string", "minLength": 1},
+    "model_revision": {"type": "string", "minLength": 1},
+    "protocol_version": {"type": "string", "minLength": 1},
+    "normalizer_version": {"type": "string", "minLength": 1},
+    "aggregation": {"const": "corpus-micro"},
+    "total_samples": {"type": "integer", "minimum": 1},
+    "total_audio_seconds": {"type": "number", "exclusiveMinimum": 0},
+    "source_artifacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["manifest_sha256", "predictions_sha256", "scores_sha256"],
+      "properties": {
+        "manifest_sha256": {"$ref": "#/$defs/sha256"},
+        "predictions_sha256": {"$ref": "#/$defs/sha256"},
+        "scores_sha256": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "protocol_results": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["P1", "P2", "P3"],
+      "properties": {
+        "P1": {"$ref": "#/$defs/result"},
+        "P2": {"$ref": "#/$defs/result"},
+        "P3": {"$ref": "#/$defs/result"},
+        "P4": {"$ref": "#/$defs/result"}
+      }
+    }
+  },
+  "allOf": [
+    {"if": {"properties": {"dataset_id": {"const": "ksponspeech"}}, "required": ["dataset_id"]},
+     "then": {"properties": {"split": {"enum": ["eval_clean", "eval_other"]}}}},
+    {"if": {"properties": {"dataset_id": {"const": "zeroth-korean"}}, "required": ["dataset_id"]},
+     "then": {"properties": {"split": {"const": "test"}}}}
+  ],
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "included_samples", "excluded_samples", "substitutions", "deletions",
+        "insertions", "reference_units", "error_rate", "exclusion_reasons"
+      ],
+      "properties": {
+        "included_samples": {"type": "integer", "minimum": 0},
+        "excluded_samples": {"type": "integer", "minimum": 0},
+        "substitutions": {"type": "integer", "minimum": 0},
+        "deletions": {"type": "integer", "minimum": 0},
+        "insertions": {"type": "integer", "minimum": 0},
+        "reference_units": {"type": "integer", "minimum": 1},
+        "error_rate": {"type": "number", "minimum": 0},
+        "exclusion_reasons": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}}
+      }
+    }
+  }
+}

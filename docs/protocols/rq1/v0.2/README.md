@@ -9,5 +9,9 @@ Planned frozen components:
 - paired or cluster bootstrap confidence intervals
 - spacing-specific auxiliary analysis
 
-The full protocol will be promoted from the internal research notes only after
-public-data and implementation checks are complete.
+The machine-readable pilot configuration is
+`configs/protocols/rq1/v0.2-pilot.yaml`. It records the DEC-002 protocol and
+DEC-003 normalizer decisions, separate reporting for the three evaluation
+splits, corpus-micro aggregation, and the predeclared P2/P3 comparison. P4 is
+disabled in this pilot config. This is **not** the final evaluation freeze;
+implementation and data checks must pass before promotion.

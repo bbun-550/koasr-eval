@@ -1,0 +1,49 @@
+protocol_id: rq1-spacing
+protocol_version: v0.2-pilot
+normalizer_version: v0.2-pilot
+artifact_schema_version: 0.1.0
+status: pilot-frozen
+datasets:
+  ksponspeech:
+    contract: configs/datasets/ksponspeech.yaml
+    evaluation_splits: [eval_clean, eval_other]
+    report_each_split: true
+  zeroth-korean:
+    contract: configs/datasets/zeroth-korean-v2.yaml
+    evaluation_splits: [test]
+    report_each_split: true
+primary_protocols:
+  P1:
+    name: Base-WER
+    unit: eojeol
+    input: base
+    tokenization: ascii-space-split
+  P2:
+    name: Base-CER
+    unit: unicode-codepoint
+    input: base
+    spaces: included
+  P3:
+    name: No-space CER
+    unit: unicode-codepoint
+    input: no-space
+    spaces: removed
+exploratory_protocols:
+  P4:
+    name: MorphER
+    enabled: false
+    unit: surface-pos-pair
+aggregation: corpus-micro
+primary_contrast: [P2, P3]
+uncertainty:
+  method: paired-bootstrap
+  repetitions: 5000
+  confidence_level: 0.95
+  seed: 20261208
+  cluster_policy: use-reliable-speaker-or-session-ids-when-available
+output_policy:
+  preserve_raw_prediction: true
+  separate_inference_from_scoring: true
+  retain_excluded_rows: true
+  combine_evaluation_splits: false
+  commit_raw_audio_or_transcripts: false

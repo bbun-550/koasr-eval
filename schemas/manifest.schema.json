@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:koasr-eval:schema:manifest:0.1.0",
+  "title": "One local dataset manifest JSONL record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "dataset_id", "split", "sample_id", "source_fingerprint",
+    "source_audio_sha256", "decoded_pcm_sha256", "sampling_rate_hz",
+    "channels", "sample_count", "duration_seconds", "reference_raw", "source_locator"
+  ],
+  "properties": {
+    "schema_version": {"const": "0.1.0"},
+    "dataset_id": {"enum": ["ksponspeech", "zeroth-korean"]},
+    "split": {"enum": ["train", "dev", "eval_clean", "eval_other", "test"]},
+    "sample_id": {"type": "string", "minLength": 1},
+    "source_fingerprint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "value"],
+      "properties": {
+        "kind": {"enum": ["archive-sha256", "parquet-revision"]},
+        "value": {"type": "string", "minLength": 1}
+      }
+    },
+    "source_locator": {"type": "string", "minLength": 1, "pattern": "^(?!/)(?![A-Za-z]:[\\\\/]).+", "not": {"pattern": "(^|/)\\.\\.(/|$)"}, "description": "Relative ZIP entry or shard name; never a machine-local absolute or traversal path"},
+    "source_audio_sha256": {"$ref": "#/$defs/sha256"},
+    "decoded_pcm_sha256": {"$ref": "#/$defs/sha256"},
+    "sampling_rate_hz": {"type": "integer", "minimum": 1},
+    "channels": {"type": "integer", "minimum": 1},
+    "sample_count": {"type": "integer", "minimum": 1},
+    "duration_seconds": {"type": "number", "exclusiveMinimum": 0},
+    "reference_raw": {"type": "string", "description": "May be empty before exclusion review. Restricted for KsponSpeech: keep actual values only in ignored local artifacts"},
+    "reference_orthographic": {"type": ["string", "null"]},
+    "reference_phonetic": {"type": ["string", "null"]},
+    "exclusion_reason": {"type": ["string", "null"]},
+    "pcm_policy": {"type": ["string", "null"]}
+  },
+  "allOf": [
+    {"if": {"properties": {"source_fingerprint": {"properties": {"kind": {"const": "archive-sha256"}}}}, "required": ["source_fingerprint"]},
+     "then": {"properties": {"source_fingerprint": {"properties": {"value": {"$ref": "#/$defs/sha256"}}}}}},
+    {"if": {"properties": {"source_fingerprint": {"properties": {"kind": {"const": "parquet-revision"}}}}, "required": ["source_fingerprint"]},
+     "then": {"properties": {"source_fingerprint": {"properties": {"value": {"type": "string", "pattern": "^[0-9a-f]{40}$"}}}}}},
+    {"if": {"properties": {"dataset_id": {"const": "ksponspeech"}}, "required": ["dataset_id"]},
+     "then": {"properties": {"split": {"enum": ["train", "dev", "eval_clean", "eval_other"]},
+                              "source_fingerprint": {"properties": {"kind": {"const": "archive-sha256"}}}}}},
+    {"if": {"properties": {"split": {"enum": ["eval_clean", "eval_other"]}}, "required": ["split"]},
+     "then": {"required": ["pcm_policy"], "properties": {"pcm_policy": {"const": "s16le_mono_16000_exclude_one_unmatched_eval_trailing_byte_v1"}}}},
+    {"if": {"properties": {"dataset_id": {"const": "zeroth-korean"}}, "required": ["dataset_id"]},
+     "then": {"properties": {"split": {"enum": ["train", "test"]},
+                              "source_fingerprint": {"properties": {"kind": {"const": "parquet-revision"}}}}}}
+  ],
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  }
+}

@@ -1,0 +1,1 @@
+{"dataset_id":"zeroth-korean","dataset_revision":"<40-character-revision>","split":"train","sample_id":"synthetic-id","source_shard":"train-00000-of-00006.parquet","source_audio_sha256":"<sha256>","decoded_pcm_sha256":"<sha256>","sampling_rate_hz":16000,"channels":1,"sample_count":16000,"duration_seconds":1.0,"reference_raw":"<synthetic-text>"}

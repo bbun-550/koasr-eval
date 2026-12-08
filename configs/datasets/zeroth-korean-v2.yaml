@@ -1,0 +1,36 @@
+dataset_id: zeroth-korean
+source:
+  provider: huggingface
+  repo_id: kresnik/zeroth_korean
+  revision: 02c8ba72e8837f464c46074c0b40a947f14884a8
+canonical_source:
+  provider: openslr
+  resource_id: SLR40
+license:
+  spdx: CC-BY-4.0
+  attribution_required: true
+local_root_env: KOASR_DATA_ROOT
+format: parquet-embedded-flac
+local_parquet_sha256:
+  train-00000-of-00006.parquet: 6801a64e3f5c9b49bedfffc41733dfceffbf822237ac9cd70c9687944a685943
+  train-00001-of-00006.parquet: 5f189248aed0befdecea9fb3cd843d18819419acfbe2be32fcc61af94360b64b
+  train-00002-of-00006.parquet: b7f7b4cdd57af262313485bd41c454f575509ef4eba17240f2078033693b2069
+  train-00003-of-00006.parquet: 7b1cc68d924b52d9f7ea938fa3d65ba3d8e7bb81d0149b10f06f89e8d39261a5
+  train-00004-of-00006.parquet: f679e7f963e6cf4911c45ac68c4e67be12df73b63d889ebd9373d4af18fcbe91
+  train-00005-of-00006.parquet: 7c31d0628a6bd0d6624d4bd1505052579a72eec99842e9e526fe1b1c89f6c1ec
+  test-00000-of-00001.parquet: 2f6382b902622ede1bf35e5a167a9b06b0f1b8c896e1947324b8b5180fca7502
+expected:
+  sampling_rate_hz: 16000
+  channels: 1
+  sample_width_bits: 16
+splits:
+  train:
+    purpose: loader-smoke
+    rows: 22263
+    files: 6
+    ids_file: configs/datasets/zeroth-korean-v2-smoke-ids.txt
+  test:
+    purpose: external-validation
+    rows: 457
+    files: 1
+    use_all: true

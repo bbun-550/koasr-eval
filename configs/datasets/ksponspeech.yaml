@@ -1,0 +1,41 @@
+dataset_id: ksponspeech
+source:
+  provider: ai-hub
+  dataset_number: 123
+  official_checksum_available: false
+license:
+  attribution_required: true
+  raw_redistribution_allowed: false
+local_root_env: KOASR_DATA_ROOT
+format: headerless-s16le-mono-pcm
+expected:
+  sampling_rate_hz: 16000
+  channels: 1
+  sample_width_bits: 16
+  evaluation_pcm_policy: s16le_mono_16000_exclude_one_unmatched_eval_trailing_byte_v1
+splits:
+  dev:
+    purpose: loader-smoke
+    rows: 2545
+    ids_file: configs/datasets/ksponspeech-dev-smoke-ids.txt
+    pcm_archive: KsponSpeech_05.zip
+    transcript: dev.trn
+    pcm_trailing_byte_expected: false
+  eval_clean:
+    purpose: primary-benchmark
+    rows: 3000
+    pcm_archive: KsponSpeech_eval.zip
+    transcript: eval_clean.trn
+    pcm_trailing_byte_expected: true
+    use_all: true
+  eval_other:
+    purpose: primary-benchmark
+    rows: 3000
+    pcm_archive: KsponSpeech_eval.zip
+    transcript: eval_other.trn
+    pcm_trailing_byte_expected: true
+    use_all: true
+local_archive_sha256:
+  KsponSpeech_scripts.zip: fbdd030d9bfc43742b308a30b969e9938925c980de11ea27e26f07cc7a7ff987
+  KsponSpeech_05.zip: 642f0f21f8ef0b2f5f92c749a56388235724467968eae3c608f1aff1ab2a614a
+  KsponSpeech_eval.zip: ccdd11ac6e3fc35e5d1d610782f5ee8433c1d21c8926db68194c7ec2cffccf79

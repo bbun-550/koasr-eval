@@ -1,0 +1,86 @@
+{
+  "manifest": {
+    "schema_version": "0.1.0",
+    "dataset_id": "zeroth-korean",
+    "split": "test",
+    "sample_id": "synthetic-001",
+    "source_fingerprint": {"kind": "parquet-revision", "value": "cccccccccccccccccccccccccccccccccccccccc"},
+    "source_locator": "test-00000-of-00001.parquet",
+    "source_audio_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "decoded_pcm_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "sampling_rate_hz": 16000,
+    "channels": 1,
+    "sample_count": 16000,
+    "duration_seconds": 1.0,
+    "reference_raw": "가 나"
+  },
+  "run": {
+    "schema_version": "0.1.0",
+    "run_id": "synthetic-run-001",
+    "experiment_id": "P1-SYNTHETIC-001",
+    "run_kind": "evaluation",
+    "status": "completed",
+    "dataset_id": "zeroth-korean",
+    "split": "test",
+    "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "resolved_config_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "code_commit": "dddddddddddddddddddddddddddddddddddddddd",
+    "protocol_version": "v0.2-pilot",
+    "normalizer_version": "v0.2-pilot",
+    "model_id": "synthetic-model",
+    "model_revision": "synthetic-revision",
+    "started_at": "2026-12-08T00:00:00Z",
+    "completed_at": "2026-12-08T00:00:01Z"
+  },
+  "prediction": {
+    "schema_version": "0.1.0",
+    "run_id": "synthetic-run-001",
+    "sample_id": "synthetic-001",
+    "status": "ok",
+    "hypothesis_raw": "가 나",
+    "audio_seconds": 1.0,
+    "inference_seconds": 0.1
+  },
+  "score": {
+    "schema_version": "0.1.0",
+    "run_id": "synthetic-run-001",
+    "sample_id": "synthetic-001",
+    "protocol_version": "v0.2-pilot",
+    "normalizer_version": "v0.2-pilot",
+    "protocol_code": "P2",
+    "evaluation_unit": "unicode-codepoint",
+    "status": "scored",
+    "reference_normalized": "가 나",
+    "hypothesis_normalized": "가 나",
+    "normalization_events": [],
+    "substitutions": 0,
+    "deletions": 0,
+    "insertions": 0,
+    "reference_units": 3,
+    "error_rate": 0.0
+  },
+  "report": {
+    "schema_version": "0.1.0",
+    "report_version": "synthetic-v0.1",
+    "run_id": "synthetic-run-001",
+    "dataset_id": "zeroth-korean",
+    "split": "test",
+    "model_id": "synthetic-model",
+    "model_revision": "synthetic-revision",
+    "protocol_version": "v0.2-pilot",
+    "normalizer_version": "v0.2-pilot",
+    "aggregation": "corpus-micro",
+    "total_samples": 1,
+    "total_audio_seconds": 1.0,
+    "source_artifacts": {
+      "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "predictions_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "scores_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    },
+    "protocol_results": {
+      "P1": {"included_samples": 1, "excluded_samples": 0, "substitutions": 0, "deletions": 0, "insertions": 0, "reference_units": 2, "error_rate": 0.0, "exclusion_reasons": {}},
+      "P2": {"included_samples": 1, "excluded_samples": 0, "substitutions": 0, "deletions": 0, "insertions": 0, "reference_units": 3, "error_rate": 0.0, "exclusion_reasons": {}},
+      "P3": {"included_samples": 1, "excluded_samples": 0, "substitutions": 0, "deletions": 0, "insertions": 0, "reference_units": 2, "error_rate": 0.0, "exclusion_reasons": {}}
+    }
+  }
+}

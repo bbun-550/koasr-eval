@@ -1,5 +1,12 @@
 # Artifact schemas
 
+WBS 2.3 adds `v0.2/score.schema.json` and `v0.2/report.schema.json` (version
+`0.2.0`) for inline alignment, scorer metadata, failure/missing status, analysis
+sets, and null error rates for empty auxiliary sets. The original root v0.1
+schemas and examples remain valid historical contracts. Manifest/run/prediction
+inputs continue to use `0.1.0`; each artifact is independently versioned.
+See `docs/metrics/scoring.md` for semantic checks and publication gates.
+
 JSON Schema Draft 2020-12 defines one-record contracts for:
 
 - `manifest.schema.json`
@@ -8,7 +15,7 @@ JSON Schema Draft 2020-12 defines one-record contracts for:
 - `score.schema.json`
 - `report.schema.json`
 
-Each has independent `schema_version: 0.1.0` and a versioned URN `$id`. JSONL
+Each original schema has `schema_version: 0.1.0` and a versioned URN `$id`. JSONL
 artifacts validate one line at a time. The synthetic bundle in
 `examples/artifacts/v0.1/sample-bundle.json` and the contract tests show valid
 records. Run `uv run pytest tests/unit/test_artifact_schemas.py` after

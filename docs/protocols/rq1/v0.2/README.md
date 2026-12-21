@@ -15,3 +15,7 @@ DEC-003 normalizer decisions, separate reporting for the three evaluation
 splits, corpus-micro aggregation, and the predeclared P2/P3 comparison. P4 is
 disabled in this pilot config. This is **not** the final evaluation freeze;
 implementation and data checks must pass before promotion.
+
+The [pilot normalizer implementation](normalizer.md) documents the WBS 2.2
+parser, common Base transform, tokenization invariants, and unresolved
+sensitivity-set classification limits.

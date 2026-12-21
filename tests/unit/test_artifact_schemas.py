@@ -32,9 +32,7 @@ def test_example_artifact_links_and_versions_are_consistent() -> None:
     run = EXAMPLES["run"]
     manifest = EXAMPLES["manifest"]
     report = EXAMPLES["report"]
-    assert {EXAMPLES[k]["run_id"] for k in ("prediction", "score", "report")} == {
-        run["run_id"]
-    }
+    assert {EXAMPLES[k]["run_id"] for k in ("prediction", "score", "report")} == {run["run_id"]}
     assert EXAMPLES["prediction"]["sample_id"] == manifest["sample_id"]
     assert EXAMPLES["score"]["sample_id"] == manifest["sample_id"]
     assert (run["dataset_id"], run["split"]) == (manifest["dataset_id"], manifest["split"])
@@ -87,4 +85,19 @@ def test_rq1_protocol_yaml_matches_pilot_decisions() -> None:
     assert config["exploratory_protocols"]["P4"]["enabled"] is False
     assert config["primary_contrast"] == ["P2", "P3"]
     assert config["aggregation"] == "corpus-micro"
+    assert config["output_policy"]["combine_evaluation_splits"] is False
+
+
+def test_current_pilot_matches_executable_normalizer_and_eligibility() -> None:
+    from koasr_eval.text.normalizer import NORMALIZER_VERSION
+    from koasr_eval.text.units import UNIT_LEXICON_VERSION
+
+    config = yaml.safe_load(
+        (ROOT / "configs/protocols/rq1/v0.3-pilot.yaml").read_text(encoding="utf-8")
+    )
+    assert config["normalizer_version"] == NORMALIZER_VERSION == "v0.3-pilot"
+    assert config["unit_lexicon_version"] == UNIT_LEXICON_VERSION
+    assert config["eligibility"]["source"] == "reference-only"
+    assert config["eligibility"]["hypothesis_review_changes_eligibility"] is False
+    assert config["primary_contrast"] == ["P2", "P3"]
     assert config["output_policy"]["combine_evaluation_splits"] is False

@@ -42,3 +42,20 @@ SHA-256 values. These files contain restricted source transcripts and must
 never be committed. A missing, duplicate, or invalid item fails the whole
 split; there is no silent exclusion. This script performs no inference or
 scoring.
+
+`verify_dev_normalization.py` applies normalizer `v0.3-pilot` to exactly the
+32 pinned Run 001 development IDs. It rejects evaluation IDs, missing rows,
+and duplicates. It prints only aggregate statuses, analysis-set counts, and
+the deterministic normalized SHA-256. An optional local output retains raw,
+parser and normalized text, versions, counted events, and reference-derived
+analysis sets:
+
+```sh
+uv run python scripts/data/verify_dev_normalization.py \
+  --source outputs/data-prep/p1-exp-001-run-001.jsonl \
+  --output outputs/data-prep/normalization-v0.3-pilot.jsonl
+```
+
+The output must be a new file under `outputs/data-prep/` and contains restricted
+transcripts. Compare hashes across Python 3.10/3.12; retain historical files.
+See `docs/protocols/rq1/v0.3/normalizer.md` for policy and unit-scope limits.

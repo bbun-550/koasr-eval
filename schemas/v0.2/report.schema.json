@@ -1,0 +1,365 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:koasr-eval:schema:report:0.2.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "report_version",
+    "status",
+    "run_id",
+    "dataset_id",
+    "split",
+    "model_id",
+    "model_revision",
+    "protocol_version",
+    "normalizer_version",
+    "unit_lexicon_version",
+    "scorer_version",
+    "tie_break",
+    "aggregation",
+    "total_samples",
+    "total_audio_seconds",
+    "source_artifacts",
+    "protocol_results",
+    "subset_results",
+    "uncertainty"
+  ],
+  "properties": {
+    "report_kind": {
+      "enum": [
+        "evaluation",
+        "synthetic-validation"
+      ]
+    },
+    "scoring_code_commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "schema_version": {
+      "const": "0.2.0"
+    },
+    "report_version": {
+      "const": "0.2.0"
+    },
+    "status": {
+      "const": "completed"
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "dataset_id": {
+      "enum": [
+        "ksponspeech",
+        "zeroth-korean"
+      ]
+    },
+    "split": {
+      "enum": [
+        "eval_clean",
+        "eval_other",
+        "test"
+      ]
+    },
+    "model_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "model_revision": {
+      "type": "string",
+      "minLength": 1
+    },
+    "protocol_version": {
+      "const": "v0.3-pilot"
+    },
+    "normalizer_version": {
+      "const": "v0.3-pilot"
+    },
+    "unit_lexicon_version": {
+      "const": "units-v0.1"
+    },
+    "scorer_version": {
+      "const": "levenshtein-v0.1"
+    },
+    "tie_break": {
+      "const": "traceback-from-end:match-substitute-delete-insert"
+    },
+    "aggregation": {
+      "const": "corpus-micro"
+    },
+    "total_samples": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "total_audio_seconds": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "source_artifacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_sha256",
+        "manifest_sha256",
+        "predictions_sha256",
+        "resolved_config_sha256",
+        "scores_sha256"
+      ],
+      "properties": {
+        "run_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "manifest_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "predictions_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "resolved_config_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "scores_sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "protocol_results": {
+      "$ref": "#/$defs/protocols"
+    },
+    "subset_results": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "No-numeric",
+        "Fluent-only",
+        "Clean-text"
+      ],
+      "properties": {
+        "No-numeric": {
+          "$ref": "#/$defs/protocols"
+        },
+        "Fluent-only": {
+          "$ref": "#/$defs/protocols"
+        },
+        "Clean-text": {
+          "$ref": "#/$defs/protocols"
+        }
+      }
+    },
+    "uncertainty": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "reason"
+      ],
+      "properties": {
+        "status": {
+          "const": "not_computed"
+        },
+        "reason": {
+          "const": "paired-bootstrap-deferred-to-model-comparison"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "protocols": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "properties": {
+        "P1": {
+          "$ref": "#/$defs/result"
+        },
+        "P2": {
+          "$ref": "#/$defs/result"
+        },
+        "P3": {
+          "$ref": "#/$defs/result"
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "included_samples",
+        "excluded_samples",
+        "substitutions",
+        "deletions",
+        "insertions",
+        "reference_units",
+        "error_rate",
+        "exclusion_reasons"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "available",
+            "unavailable"
+          ]
+        },
+        "included_samples": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "excluded_samples": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "substitutions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "deletions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "insertions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reference_units": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "error_rate": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "reason": {
+          "const": "empty_subset"
+        },
+        "exclusion_reasons": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "unavailable"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "reason"
+            ],
+            "properties": {
+              "included_samples": {
+                "const": 0
+              },
+              "reference_units": {
+                "const": 0
+              },
+              "error_rate": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "included_samples": {
+                "minimum": 1
+              },
+              "reference_units": {
+                "minimum": 1
+              },
+              "error_rate": {
+                "type": "number"
+              }
+            },
+            "not": {
+              "required": [
+                "reason"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "required": [
+        "report_kind",
+        "scoring_code_commit"
+      ]
+    },
+    {
+      "if": {
+        "properties": {
+          "dataset_id": {
+            "const": "ksponspeech"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "split": {
+            "enum": [
+              "eval_clean",
+              "eval_other"
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "split": {
+            "const": "test"
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "protocol_results": {
+          "properties": {
+            "P1": {
+              "properties": {
+                "status": {
+                  "const": "available"
+                }
+              }
+            },
+            "P2": {
+              "properties": {
+                "status": {
+                  "const": "available"
+                }
+              }
+            },
+            "P3": {
+              "properties": {
+                "status": {
+                  "const": "available"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

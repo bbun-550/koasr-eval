@@ -1,0 +1,573 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:koasr-eval:schema:score:0.2.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "run_id",
+    "dataset_id",
+    "split",
+    "sample_id",
+    "protocol_version",
+    "normalizer_version",
+    "unit_lexicon_version",
+    "scorer_version",
+    "tie_break",
+    "protocol_code",
+    "evaluation_unit",
+    "status",
+    "analysis_sets",
+    "unit_status",
+    "reference_raw",
+    "reference_orthographic",
+    "reference_phonetic",
+    "reference_base",
+    "reference_no_space",
+    "reference_normalized",
+    "hypothesis_raw",
+    "hypothesis_base",
+    "hypothesis_no_space",
+    "hypothesis_normalized",
+    "normalization_events",
+    "reference_flags",
+    "reference_review_reason",
+    "hypothesis_review_reason",
+    "diagnostic"
+  ],
+  "properties": {
+    "scoring_code_commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "schema_version": {
+      "const": "0.2.0"
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "dataset_id": {
+      "enum": [
+        "ksponspeech",
+        "zeroth-korean"
+      ]
+    },
+    "split": {
+      "enum": [
+        "eval_clean",
+        "eval_other",
+        "test"
+      ]
+    },
+    "sample_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "protocol_version": {
+      "const": "v0.3-pilot"
+    },
+    "normalizer_version": {
+      "const": "v0.3-pilot"
+    },
+    "unit_lexicon_version": {
+      "const": "units-v0.1"
+    },
+    "scorer_version": {
+      "const": "levenshtein-v0.1"
+    },
+    "tie_break": {
+      "const": "traceback-from-end:match-substitute-delete-insert"
+    },
+    "protocol_code": {
+      "enum": [
+        "P1",
+        "P2",
+        "P3"
+      ]
+    },
+    "evaluation_unit": {
+      "enum": [
+        "eojeol",
+        "unicode-codepoint"
+      ]
+    },
+    "status": {
+      "enum": [
+        "scored",
+        "excluded",
+        "failed",
+        "missing"
+      ]
+    },
+    "analysis_sets": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "Primary",
+          "No-numeric",
+          "Fluent-only",
+          "Clean-text"
+        ]
+      }
+    },
+    "unit_status": {
+      "enum": [
+        "present",
+        "absent",
+        "unknown"
+      ]
+    },
+    "reference_raw": {
+      "type": "string"
+    },
+    "reference_orthographic": {
+      "type": "string"
+    },
+    "reference_phonetic": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "reference_base": {
+      "type": "string"
+    },
+    "reference_no_space": {
+      "type": "string"
+    },
+    "reference_normalized": {
+      "type": "string"
+    },
+    "hypothesis_raw": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "hypothesis_base": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "hypothesis_no_space": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "hypothesis_normalized": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "normalization_events": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reference",
+        "hypothesis"
+      ],
+      "properties": {
+        "reference": {
+          "$ref": "#/$defs/events"
+        },
+        "hypothesis": {
+          "$ref": "#/$defs/events"
+        }
+      }
+    },
+    "reference_flags": {
+      "$ref": "#/$defs/events"
+    },
+    "reference_review_reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "hypothesis_review_reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "diagnostic": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "exclusion_reason": {
+      "type": "string",
+      "minLength": 1
+    },
+    "error_code": {
+      "type": "string",
+      "minLength": 1
+    },
+    "substitutions": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "deletions": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "insertions": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "reference_units": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "error_rate": {
+      "type": "number",
+      "minimum": 0
+    },
+    "alignment": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "operation",
+          "reference_index",
+          "hypothesis_index",
+          "reference_token",
+          "hypothesis_token"
+        ],
+        "properties": {
+          "operation": {
+            "enum": [
+              "match",
+              "substitute",
+              "delete",
+              "insert"
+            ]
+          },
+          "reference_index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "hypothesis_index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "reference_token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hypothesis_token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "operation": {
+                  "enum": [
+                    "match",
+                    "substitute"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "reference_index": {
+                  "type": "integer"
+                },
+                "hypothesis_index": {
+                  "type": "integer"
+                },
+                "reference_token": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "hypothesis_token": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "operation": {
+                  "const": "delete"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "reference_index": {
+                  "type": "integer"
+                },
+                "hypothesis_index": {
+                  "type": "null"
+                },
+                "reference_token": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "hypothesis_token": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "operation": {
+                  "const": "insert"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "reference_index": {
+                  "type": "null"
+                },
+                "hypothesis_index": {
+                  "type": "integer"
+                },
+                "reference_token": {
+                  "type": "null"
+                },
+                "hypothesis_token": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "allOf": [
+    {
+      "required": [
+        "scoring_code_commit"
+      ]
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "scored"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "alignment",
+          "substitutions",
+          "deletions",
+          "insertions",
+          "reference_units",
+          "error_rate"
+        ],
+        "properties": {
+          "hypothesis_raw": {
+            "type": "string"
+          },
+          "hypothesis_normalized": {
+            "type": "string"
+          },
+          "analysis_sets": {
+            "contains": {
+              "const": "Primary"
+            }
+          }
+        },
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "exclusion_reason"
+              ]
+            },
+            {
+              "required": [
+                "error_code"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "excluded"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "exclusion_reason"
+        ],
+        "properties": {
+          "analysis_sets": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "failed",
+              "missing"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "error_code"
+        ],
+        "properties": {
+          "hypothesis_raw": {
+            "type": "null"
+          },
+          "analysis_sets": {
+            "contains": {
+              "const": "Primary"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "excluded",
+              "failed",
+              "missing"
+            ]
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "alignment"
+              ]
+            },
+            {
+              "required": [
+                "substitutions"
+              ]
+            },
+            {
+              "required": [
+                "deletions"
+              ]
+            },
+            {
+              "required": [
+                "insertions"
+              ]
+            },
+            {
+              "required": [
+                "reference_units"
+              ]
+            },
+            {
+              "required": [
+                "error_rate"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "protocol_code": {
+            "const": "P1"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "evaluation_unit": {
+            "const": "eojeol"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "evaluation_unit": {
+            "const": "unicode-codepoint"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "dataset_id": {
+            "const": "ksponspeech"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "split": {
+            "enum": [
+              "eval_clean",
+              "eval_other"
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "split": {
+            "const": "test"
+          }
+        }
+      }
+    }
+  ]
+}

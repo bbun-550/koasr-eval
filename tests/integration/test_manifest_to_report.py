@@ -1,0 +1,247 @@
+"""Exercise real manifest records through the saved-prediction scorer."""
+
+import json
+from pathlib import Path
+from zipfile import ZipFile
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+import yaml
+
+from koasr_eval.data import manifest
+from koasr_eval.metrics.scoring import score_files
+
+ROOT = Path(__file__).resolve().parents[2]
+EXAMPLE = json.loads((ROOT / "examples/artifacts/v0.1/sample-bundle.json").read_text())
+PCM = (b"\x01\x00\x02\x00", b"\x03\x00\x04\x00\x05\x00")
+PCM_POLICY = "s16le_mono_16000_exclude_one_unmatched_eval_trailing_byte_v1"
+REPORT_FILES = {"scores.jsonl", "scores.csv", "diagnostics.json", "report.json", "report.csv"}
+
+
+def write_kspon(root: Path, split: str) -> tuple[list[str], tuple[bytes, ...], dict]:
+    start = 1 if split == "eval_clean" else 3001
+    ids = [f"KsponSpeech_E{i:05d}" for i in range(start, start + 2)]
+    audio, scripts = root / "fixture.zip", root / "KsponSpeech_scripts.zip"
+    sources = tuple(pcm + b"\xff" for pcm in PCM)
+    with ZipFile(audio, "w") as archive:
+        for sample_id, source in zip(ids, sources, strict=True):
+            archive.writestr(f"{split}/{sample_id}.pcm", source)
+    with ZipFile(scripts, "w") as archive:
+        archive.writestr(
+            f"{split}.trn",
+            f"KsponSpeech_eval/{split}/{ids[0]}.pcm :: b/ 가 나!\n"
+            f"KsponSpeech_eval/{split}/{ids[1]}.pcm :: 다라마\n",
+        )
+    return (
+        ids,
+        sources,
+        {
+            "splits": {
+                split: {
+                    "rows": 2,
+                    "pcm_trailing_byte_expected": True,
+                    "pcm_archive": audio.name,
+                    "transcript": f"{split}.trn",
+                }
+            },
+            "local_archive_sha256": {
+                path.name: manifest.file_sha256(path) for path in (audio, scripts)
+            },
+            "expected": {"evaluation_pcm_policy": PCM_POLICY},
+        },
+    )
+
+
+def flac_streaminfo_fixture(sample_count: int) -> bytes:
+    packed = (16_000 << 44) | (15 << 36) | sample_count
+    return b"fLaC\x80\x00\x00\x22" + bytes(10) + packed.to_bytes(8, "big") + bytes(16)
+
+
+def write_zeroth(root: Path, monkeypatch: pytest.MonkeyPatch):
+    ids = ["fixture-a", "fixture-b"]
+    sources = tuple(flac_streaminfo_fixture(len(pcm) // 2) for pcm in PCM)
+    # Exercise Parquet and STREAMINFO parsing while keeping CI independent of ffmpeg.
+    pcm_by_source = dict(zip(sources, PCM, strict=True))
+    monkeypatch.setattr(manifest, "decode_flac", pcm_by_source.__getitem__)
+    shard = root / "test-00000-of-00001.parquet"
+    pq.write_table(
+        pa.table(
+            {
+                "id": ids[::-1],
+                "audio": [{"bytes": source} for source in reversed(sources)],
+                "text": ["다라마", "가 나!"],
+            }
+        ),
+        shard,
+    )
+    return (
+        ids,
+        sources,
+        {
+            "source": {"revision": "a" * 40},
+            "splits": {"test": {"files": 1, "rows": 2}},
+            "local_parquet_sha256": {shard.name: manifest.file_sha256(shard)},
+        },
+    )
+
+
+def write_jsonl(path: Path, rows: list[dict]) -> None:
+    path.write_text(
+        "".join(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in rows),
+        encoding="utf-8",
+    )
+
+
+@pytest.fixture(
+    params=[
+        ("ksponspeech", "eval_clean"),
+        ("ksponspeech", "eval_other"),
+        ("zeroth-korean", "test"),
+    ],
+    ids=["eval_clean", "eval_other", "test"],
+)
+def bundle(request, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    dataset, split = request.param
+    data_dir, config_dir = tmp_path / dataset, tmp_path / "configs"
+    data_dir.mkdir()
+    config_dir.mkdir()
+    if dataset == "ksponspeech":
+        ids, sources, dataset_config = write_kspon(data_dir, split)
+    else:
+        ids, sources, dataset_config = write_zeroth(data_dir, monkeypatch)
+    (config_dir / manifest.CONFIG_NAMES[dataset]).write_text(
+        yaml.safe_dump({"dataset_id": dataset, **dataset_config}), encoding="utf-8"
+    )
+    rows = manifest.build_records(tmp_path, dataset, split, config_dir)
+    assert [row["sample_id"] for row in rows] == ids
+    for row, source, pcm in zip(rows, sources, PCM, strict=True):
+        assert row["sample_count"] == len(pcm) // 2
+        assert row["duration_seconds"] == len(pcm) / 32_000
+        assert row["source_audio_sha256"] == manifest.sha256(source)
+        assert row["decoded_pcm_sha256"] == manifest.sha256(pcm)
+    manifest_path = tmp_path / "manifest.jsonl"
+    run_path = tmp_path / "run.json"
+    predictions_path = tmp_path / "predictions.jsonl"
+    protocol = ROOT / "configs/protocols/rq1/v0.3-pilot.yaml"
+    write_jsonl(manifest_path, rows)
+    run = {
+        **EXAMPLE["run"],
+        "dataset_id": dataset,
+        "split": split,
+        "protocol_version": "v0.3-pilot",
+        "normalizer_version": "v0.3-pilot",
+        "manifest_sha256": manifest.file_sha256(manifest_path),
+        "resolved_config_sha256": manifest.file_sha256(protocol),
+    }
+    run_path.write_text(json.dumps(run), encoding="utf-8")
+    predictions = [
+        {
+            **EXAMPLE["prediction"],
+            "sample_id": row["sample_id"],
+            "audio_seconds": row["duration_seconds"],
+            "hypothesis_raw": hypothesis,
+        }
+        for row, hypothesis in zip(rows, ("가 다", "다라마"), strict=True)
+    ]
+    write_jsonl(predictions_path, predictions[::-1])
+    return (manifest_path, run_path, predictions_path, protocol), rows, predictions
+
+
+def score(paths, output: Path) -> dict:
+    return score_files(
+        *paths, output, schema_dir=ROOT / "schemas", scoring_code_commit="a" * 40, synthetic=True
+    )
+
+
+def test_loader_to_report(bundle, tmp_path: Path) -> None:
+    paths, rows, _ = bundle
+    output, repeat = tmp_path / "scores", tmp_path / "repeat"
+    assert score(paths, output)["sample_statuses"] == {"scored": 2}
+    assert score(paths, repeat)["status"] == "completed"
+    assert {path.name for path in output.iterdir()} == REPORT_FILES
+    assert {path.name for path in repeat.iterdir()} == REPORT_FILES
+    for name in REPORT_FILES:
+        assert (output / name).read_bytes() == (repeat / name).read_bytes(), name
+
+    scores = [json.loads(line) for line in (output / "scores.jsonl").read_text().splitlines()]
+    assert {(row["sample_id"], row["protocol_code"]) for row in scores} == {
+        (row["sample_id"], protocol) for row in rows for protocol in ("P1", "P2", "P3")
+    }
+    assert len(scores) == 6
+    first_p3 = next(
+        row
+        for row in scores
+        if row["sample_id"] == rows[0]["sample_id"] and row["protocol_code"] == "P3"
+    )
+    assert first_p3["reference_raw"] == rows[0]["reference_raw"]
+    assert first_p3["reference_normalized"] == "가나"
+    assert first_p3["alignment"] == [
+        {
+            "operation": "match",
+            "reference_token": "가",
+            "hypothesis_token": "가",
+            "reference_index": 0,
+            "hypothesis_index": 0,
+        },
+        {
+            "operation": "substitute",
+            "reference_token": "나",
+            "hypothesis_token": "다",
+            "reference_index": 1,
+            "hypothesis_index": 1,
+        },
+    ]
+
+    report = json.loads((output / "report.json").read_text())
+    assert (report["dataset_id"], report["split"]) == (rows[0]["dataset_id"], rows[0]["split"])
+    assert report["report_kind"] == "synthetic-validation"
+    assert report["total_samples"] == 2
+    assert report["total_audio_seconds"] == pytest.approx(5 / 16_000)
+    for protocol, units in {"P1": 3, "P2": 6, "P3": 5}.items():
+        metrics = report["protocol_results"][protocol]
+        assert metrics["reference_units"] == units
+        assert (metrics["substitutions"], metrics["deletions"], metrics["insertions"]) == (1, 0, 0)
+        assert metrics["error_rate"] == pytest.approx(1 / units)
+    artifacts = dict(zip(("manifest", "run", "predictions", "resolved_config"), paths, strict=True))
+    artifacts["scores"] = output / "scores.jsonl"
+    for name, path in artifacts.items():
+        assert report["source_artifacts"][f"{name}_sha256"] == manifest.file_sha256(path)
+
+
+@pytest.mark.parametrize("fault", ["sample_id", "manifest_sha256", "audio_seconds"])
+def test_loader_contract_mismatch_produces_no_output(bundle, tmp_path: Path, fault: str) -> None:
+    paths, _, predictions = bundle
+    output = tmp_path / "rejected"
+    if fault == "manifest_sha256":
+        with paths[0].open("a", encoding="utf-8") as stream:
+            stream.write("\n")  # Change bytes without replacing a record.
+        message = "run manifest_sha256 differs from actual input"
+    else:
+        bad_value, message = {
+            "sample_id": ("unknown-id", "prediction IDs outside manifest"),
+            "audio_seconds": (1.0, "prediction audio duration mismatch"),
+        }[fault]
+        predictions[0][fault] = bad_value
+        write_jsonl(paths[2], predictions)
+    with pytest.raises(ValueError, match=message):
+        score(paths, output)
+    assert not output.exists()
+
+
+def test_missing_prediction_preserves_diagnostics_and_blocks_report(bundle, tmp_path: Path) -> None:
+    paths, rows, predictions = bundle
+    write_jsonl(paths[2], predictions[:1])
+    output = tmp_path / "blocked"
+    diagnostics = score(paths, output)
+    assert diagnostics["status"] == "blocked"
+    assert diagnostics["sample_statuses"] == {"missing": 1, "scored": 1}
+    assert diagnostics["retry_samples"] == [
+        {"sample_id": rows[1]["sample_id"], "status": "missing", "error_code": "missing_prediction"}
+    ]
+    assert {path.name for path in output.iterdir()} == {
+        "scores.jsonl",
+        "scores.csv",
+        "diagnostics.json",
+    }
+    assert json.loads((output / "diagnostics.json").read_text()) == diagnostics

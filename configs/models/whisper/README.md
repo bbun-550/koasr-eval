@@ -40,5 +40,22 @@ For a complete evaluation split, prepare using its evaluation selection with
 `--model-config` and run `predict` followed by `score`. See the [CLI guide][cli]
 for the artifact layout and scoring retry procedure.
 
+## MLX Whisper medium
+
+`mlx-medium.yaml` uses the same MLX adapter, GPU, FP16, and Korean decoding
+settings as `mlx-small.yaml`. Download `config.json` and `weights.npz` from the
+fixed [medium revision][medium] into a separate local checkpoint directory.
+Use the same split selection and development manifest as in the small example,
+pass `--model-config configs/models/whisper/mlx-medium.yaml` to `prepare`, and
+point `predict --model-dir` at the medium checkpoint. Use a new run directory.
+Keep the same locked runtime with `uv run --locked --extra data --extra mlx`.
+
+Before comparing the two runs, check that `run.json` identifies the same dataset
+and split and that `manifest_sha256` matches. The resolved configuration hashes
+record each model's own checkpoint and decoding settings. Development predictions
+use `data-smoke`. The official evaluation splits use the saved-prediction scoring
+workflow in the [CLI guide][cli].
+
 [checkpoint]: https://huggingface.co/mlx-community/whisper-small-mlx/tree/45f3915923c7a79a5a5b5a7d909d39aeb0e5630e
+[medium]: https://huggingface.co/mlx-community/whisper-medium-mlx/tree/7fc08c4eac4c316526498f147dfdee6f6303f975
 [cli]: ../../../docs/getting-started/README.md#score-saved-predictions

@@ -7,10 +7,13 @@ import csv
 import json
 from pathlib import Path
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 import yaml
 from jsonschema import ValidationError
 
+from koasr_eval.analysis.rq1 import compare_split, write_comparison
 from koasr_eval.metrics import scoring
 from koasr_eval.metrics.scoring import file_sha256, score_files
 
@@ -62,6 +65,59 @@ def execute(paths: tuple, synthetic: bool = True) -> dict:
 
 def read_scores(output: Path) -> list[dict]:
     return [json.loads(line) for line in (output / "scores.jsonl").read_text().splitlines()]
+
+
+def test_official_pair_cluster_comparison_uses_report_provenance(tmp_path, monkeypatch) -> None:
+    monkeypatch.setitem(scoring.COUNTS, ("zeroth-korean", "test"), 2)
+    outputs = []
+    for size, hypotheses in (("small", ("가나", "다라")), ("medium", ("가 나", "다라"))):
+        ready = tmp_path / size
+        _, run, _, config, output = paths = fixture(
+            ready, list(zip(("가 나", "다라"), hypotheses, strict=True))
+        )
+        model = yaml.safe_load((ROOT / f"configs/models/whisper/mlx-{size}.yaml").read_text())
+        resolved = ready / "resolved-config.yaml"
+        resolved.write_text(
+            yaml.safe_dump({"model": model, "protocol": yaml.safe_load(config.read_text())})
+        )
+        metadata = json.loads(run.read_text())
+        metadata.update(
+            model_id=model["model_id"],
+            model_revision=model["model_revision"],
+            resolved_config_sha256=file_sha256(resolved),
+        )
+        run.write_text(json.dumps(metadata))
+        (ready / "inference-environment.json").write_text(json.dumps({"device": "test"}))
+        assert execute((*paths[:3], resolved, output), synthetic=False)["status"] == "completed"
+        outputs.append(output)
+
+    repo = tmp_path / "repo"
+    (repo / "configs/datasets").mkdir(parents=True)
+    (repo / "schemas").symlink_to(ROOT / "schemas", target_is_directory=True)
+    shard = tmp_path / "test-fixture.parquet"
+    pq.write_table(pa.table({"id": ["synthetic-0", "synthetic-1"], "speaker_id": [1, 2]}), shard)
+    (repo / "configs/datasets/zeroth-korean-v2.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "local_parquet_sha256": {shard.name: file_sha256(shard)},
+            }
+        )
+    )
+    result = compare_split(*outputs, repo, speaker_parquet=shard)
+    assert result["primary_samples"] == 2
+    assert result["bootstrap"]["iterations"] == 5000
+    assert result["bootstrap"]["sampling_units"] == 2
+    assert result["bootstrap"]["unit"] == "speaker"
+    assert result["bootstrap"]["contrasts"]["P2-P3"]["estimate"] == pytest.approx(1 / 5)
+    write_comparison(result, tmp_path / "report")
+    assert len((tmp_path / "report/comparison.csv").read_text().splitlines()) == 5
+    with pytest.raises(FileExistsError):
+        write_comparison(result, tmp_path / "report")
+
+    with (outputs[0] / "scores.jsonl").open("a") as stream:
+        stream.write("\n")
+    with pytest.raises(ValueError, match="input SHA-256"):
+        compare_split(*outputs, repo, speaker_parquet=shard)
 
 
 def test_inline_alignment_csv_micro_aggregation_and_source_hashes(tmp_path: Path) -> None:

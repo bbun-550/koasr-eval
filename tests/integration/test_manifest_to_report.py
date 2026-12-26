@@ -406,6 +406,7 @@ def test_cli_predict_round_trip(cli_checkout, monkeypatch, capsys, failure, mode
 
     class StubWhisper:
         versions = {"mlx-whisper": "0.4.3"}
+        recovered_windows = 0
 
         def __init__(self, model_config, _path):
             assert model_config == model

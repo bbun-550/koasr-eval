@@ -17,7 +17,7 @@ from koasr_eval.data.development import DEV_MANIFEST_SHA256, DEV_SPLITS
 from koasr_eval.data.inference_audio import audio_payloads, verified_pcm
 from koasr_eval.data.manifest import CONFIG_NAMES, file_sha256
 from koasr_eval.metrics.scoring import COUNTS, _load_records, _validator, validate_scoring_config
-from koasr_eval.models.mlx_whisper import MlxWhisper, validate_model
+from koasr_eval.models.mlx_whisper import WINDOW_RECOVERY, MlxWhisper, validate_model
 from koasr_eval.runner.evaluation import _local_run_dir, _scoring_commit
 
 
@@ -120,6 +120,7 @@ def predict_run(repo: Path, run_path: Path, data_root: Path, model_dir: Path) ->
                         "platform": platform.platform(),
                         "python_version": platform.python_version(),
                         "device": model_config["device"],
+                        "window_recovery": WINDOW_RECOVERY,
                     }
                 )
             )
@@ -170,5 +171,6 @@ def predict_run(repo: Path, run_path: Path, data_root: Path, model_dir: Path) ->
         "status": run["status"],
         "run_kind": run["run_kind"],
         "prediction_statuses": dict(totals),
+        "recovered_windows": model.recovered_windows,
         "failure_reason": failure,
     }

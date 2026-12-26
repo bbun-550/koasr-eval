@@ -43,7 +43,8 @@ local `.venv`; it does not modify the system Python. Python 3.10 through 3.12
 are supported and validated in CI.
 
 See [`docs/getting-started/README.md`](docs/getting-started/README.md) for the
-full setup and troubleshooting guide.
+full setup, [saved-prediction evaluation workflow](docs/getting-started/README.md#score-saved-predictions),
+and troubleshooting guide.
 
 ## Data policy
 

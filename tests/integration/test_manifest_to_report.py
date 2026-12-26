@@ -9,8 +9,10 @@ import pyarrow.parquet as pq
 import pytest
 import yaml
 
+from koasr_eval import cli
 from koasr_eval.data import manifest
 from koasr_eval.metrics.scoring import score_files
+from koasr_eval.runner import evaluation
 
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = json.loads((ROOT / "examples/artifacts/v0.1/sample-bundle.json").read_text())
@@ -101,11 +103,11 @@ def write_jsonl(path: Path, rows: list[dict]) -> None:
     ],
     ids=["eval_clean", "eval_other", "test"],
 )
-def bundle(request, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def source_bundle(request, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     dataset, split = request.param
-    data_dir, config_dir = tmp_path / dataset, tmp_path / "configs"
+    data_dir, config_dir = tmp_path / dataset, tmp_path / "configs" / "datasets"
     data_dir.mkdir()
-    config_dir.mkdir()
+    config_dir.mkdir(parents=True)
     if dataset == "ksponspeech":
         ids, sources, dataset_config = write_kspon(data_dir, split)
     else:
@@ -120,6 +122,12 @@ def bundle(request, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         assert row["duration_seconds"] == len(pcm) / 32_000
         assert row["source_audio_sha256"] == manifest.sha256(source)
         assert row["decoded_pcm_sha256"] == manifest.sha256(pcm)
+    return dataset, split, rows
+
+
+@pytest.fixture
+def bundle(source_bundle, tmp_path: Path):
+    dataset, split, rows = source_bundle
     manifest_path = tmp_path / "manifest.jsonl"
     run_path = tmp_path / "run.json"
     predictions_path = tmp_path / "predictions.jsonl"
@@ -245,3 +253,140 @@ def test_missing_prediction_preserves_diagnostics_and_blocks_report(bundle, tmp_
         "diagnostics.json",
     }
     assert json.loads((output / "diagnostics.json").read_text()) == diagnostics
+
+
+@pytest.fixture
+def cli_checkout(bundle, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    paths, rows, predictions = bundle
+    protocol = tmp_path / "configs" / "protocols" / "rq1" / "v0.3-pilot.yaml"
+    protocol.parent.mkdir(parents=True)
+    protocol.write_bytes(paths[3].read_bytes())
+    (tmp_path / "schemas").symlink_to(ROOT / "schemas", target_is_directory=True)
+    config = tmp_path / "selection.yaml"
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "dataset_id": rows[0]["dataset_id"],
+                "split": rows[0]["split"],
+                "protocol_version": "v0.3-pilot",
+            }
+        )
+    )
+    monkeypatch.setattr(cli, "REPO", tmp_path)
+    monkeypatch.setattr(evaluation, "_scoring_commit", lambda _: "f" * 40)
+    monkeypatch.setenv("KOASR_DATA_ROOT", str(tmp_path))
+    run_dir = tmp_path / "outputs" / "runs" / "integration"
+    return config, run_dir, rows, predictions
+
+
+def test_cli_prepares_scores_and_retries_saved_predictions(cli_checkout, capsys) -> None:
+    config, run_dir, rows, predictions = cli_checkout
+    prepare = ["prepare", "--config", str(config), "--run-dir", str(run_dir)]
+    assert cli.main(prepare) == 0
+    prepared = json.loads(capsys.readouterr().out)
+    assert prepared["records"] == len(rows)
+    assert prepared["manifest_sha256"] == manifest.file_sha256(run_dir / "manifest.jsonl")
+    records = (run_dir / "manifest.jsonl").read_text().splitlines()
+    assert [json.loads(record) for record in records] == rows
+    assert cli.main(prepare) == 1
+    assert "overwrite" in capsys.readouterr().err
+
+    run = {
+        **EXAMPLE["run"],
+        "dataset_id": prepared["dataset_id"],
+        "split": prepared["split"],
+        "protocol_version": "v0.3-pilot",
+        "normalizer_version": "v0.3-pilot",
+        "manifest_sha256": prepared["manifest_sha256"],
+        "resolved_config_sha256": prepared["resolved_config_sha256"],
+    }
+    (run_dir / "run.json").write_text(json.dumps(run))
+    initial_predictions = run_dir / "predictions.jsonl"
+    write_jsonl(initial_predictions, predictions[:1])
+    original_hash = manifest.file_sha256(initial_predictions)
+    score_args = ["score", "--run-dir", str(run_dir), "--synthetic"]
+    assert cli.main(score_args) == 3
+    blocked = json.loads(capsys.readouterr().out)
+    assert blocked["retry_samples"][0]["sample_id"] == rows[1]["sample_id"]
+    first_attempt = run_dir / "score-001"
+    assert {path.name for path in first_attempt.iterdir()} == {
+        "scores.jsonl",
+        "scores.csv",
+        "diagnostics.json",
+    }
+    assert cli.main(score_args) == 1
+    assert "overwrite" in capsys.readouterr().err
+
+    complete = run_dir / "predictions-retry.jsonl"
+    write_jsonl(complete, predictions[::-1])
+    replacement_run = run_dir / "run-retry.json"
+    replacement_run.write_text(json.dumps({**run, "completed_at": "2026-12-08T00:00:02Z"}))
+    assert (
+        cli.main(
+            [
+                *score_args,
+                "--attempt",
+                "002",
+                "--predictions",
+                str(complete),
+                "--run-json",
+                str(replacement_run),
+            ]
+        )
+        == 0
+    )
+    completed = json.loads(capsys.readouterr().out)
+    assert completed["report_kind"] == "synthetic-validation"
+    assert completed["sample_statuses"] == {"scored": 2}
+    assert completed["retry_samples"] == []
+    report = json.loads((run_dir / "score-002" / "report.json").read_text())
+    assert report["protocol_results"]["P3"]["error_rate"] == pytest.approx(1 / 5)
+    assert report["scoring_code_commit"] == "f" * 40
+    assert report["source_artifacts"]["run_sha256"] == manifest.file_sha256(replacement_run)
+    assert manifest.file_sha256(initial_predictions) == original_hash
+
+
+def test_cli_rejects_invalid_config_and_hashes(cli_checkout, capsys) -> None:
+    config, run_dir, rows, predictions = cli_checkout
+    prepare = ["prepare", "--config", str(config), "--run-dir", str(run_dir)]
+    original = config.read_text()
+    config.write_text(original.replace("v0.3-pilot", "v0.2-pilot"))
+    assert cli.main(prepare) == 1
+    assert "protocol_version" in capsys.readouterr().err
+    assert not run_dir.exists()
+    config.write_text(original)
+    assert cli.main(prepare) == 0
+    prepared = json.loads(capsys.readouterr().out)
+
+    run = {
+        **EXAMPLE["run"],
+        "dataset_id": rows[0]["dataset_id"],
+        "split": rows[0]["split"],
+        "protocol_version": "v0.3-pilot",
+        "normalizer_version": "v0.3-pilot",
+        "manifest_sha256": prepared["manifest_sha256"],
+        "resolved_config_sha256": "0" * 64,
+    }
+    run_path = run_dir / "run.json"
+    run_path.write_text(json.dumps(run))
+    write_jsonl(run_dir / "predictions.jsonl", predictions)
+    score_args = ["score", "--run-dir", str(run_dir)]
+    assert cli.main([*score_args, "--synthetic"]) == 1
+    assert "resolved_config_sha256" in capsys.readouterr().err
+    assert not (run_dir / "score-001").exists()
+
+    run["resolved_config_sha256"] = prepared["resolved_config_sha256"]
+    run_path.write_text(json.dumps(run))
+    assert cli.main(score_args) == 1
+    assert "complete evaluation split" in capsys.readouterr().err
+    assert not (run_dir / "score-001").exists()
+
+    resolved_path = run_dir / "resolved-config.yaml"
+    resolved = yaml.safe_load(resolved_path.read_text())
+    resolved["evaluation_input"]["split"] = "dev"
+    resolved_path.write_text(yaml.safe_dump(resolved))
+    run["resolved_config_sha256"] = manifest.file_sha256(resolved_path)
+    run_path.write_text(json.dumps(run))
+    assert cli.main([*score_args, "--synthetic"]) == 1
+    assert "resolved dataset/split differs from run" in capsys.readouterr().err
+    assert not (run_dir / "score-001").exists()

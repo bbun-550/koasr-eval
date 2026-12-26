@@ -36,6 +36,11 @@ inference return `1`. An interrupted attempt keeps any existing files. Restart
 in a new prepared directory. Development runs retain `dev` or `train` and use
 `run_kind: data-smoke`. Their predictions stay local.
 
+When the pinned backend's consecutive timestamp branch would leave an audio
+window's position unchanged, the adapter retries that window once without
+timestamps. Both models use this same rule and retain the configured precision
+and temperature. The run summary reports recovered windows.
+
 For a complete evaluation split, prepare using its evaluation selection with
 `--model-config` and run `predict` followed by `score`. See the [CLI guide][cli]
 for the artifact layout and scoring retry procedure.

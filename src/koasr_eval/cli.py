@@ -13,6 +13,7 @@ import yaml
 from jsonschema import ValidationError
 
 from koasr_eval.runner.evaluation import prepare_run, score_run
+from koasr_eval.runner.inference import predict_run
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -31,6 +32,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--run-dir", required=True, type=Path, help="new directory in outputs/runs"
     )
     prepare.add_argument("--data-root", type=Path, help="defaults to KOASR_DATA_ROOT")
+    prepare.add_argument("--model-config", type=Path, help="pin an inference model in the run")
+    prepare.add_argument("--development-manifest", type=Path, help="pinned Run 001 manifest")
+
+    predict = commands.add_parser("predict", help="transcribe a prepared split")
+    predict.add_argument("--run-dir", required=True, type=Path, help="prepared directory")
+    predict.add_argument("--data-root", type=Path, help="defaults to KOASR_DATA_ROOT")
+    predict.add_argument("--model-dir", required=True, type=Path, help="pinned local checkpoint")
 
     score = commands.add_parser("score", help="score saved predictions for a prepared run")
     score.add_argument(
@@ -54,11 +62,21 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     try:
-        if args.command == "prepare":
+        if args.command in {"prepare", "predict"}:
             data_root = args.data_root or os.environ.get("KOASR_DATA_ROOT")
             if not data_root:
                 raise ValueError("provide --data-root or set KOASR_DATA_ROOT")
-            result = prepare_run(REPO, args.config, Path(data_root), args.run_dir)
+            if args.command == "prepare":
+                result = prepare_run(
+                    REPO,
+                    args.config,
+                    Path(data_root),
+                    args.run_dir,
+                    model_config=args.model_config,
+                    development_manifest=args.development_manifest,
+                )
+            else:
+                result = predict_run(REPO, args.run_dir, Path(data_root), args.model_dir)
         else:
             result = score_run(
                 REPO,
@@ -82,7 +100,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {error}", file=sys.stderr)
         return 1
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))
-    return 3 if result["status"] == "blocked" else 0
+    return 3 if result["status"] in {"blocked", "failed"} else 0
 
 
 if __name__ == "__main__":

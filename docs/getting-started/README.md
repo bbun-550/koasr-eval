@@ -63,6 +63,9 @@ the lower-version compatibility checks.
 
 ## Score saved predictions
 
+To produce predictions on Apple Silicon, see the [MLX Whisper setup and run
+commands](../../configs/models/whisper/README.md#mlx-whisper-small).
+
 Use the repository checkout and `make setup`. The data loader uses the `data`
 extra for Zeroth-Korean Parquet files and requires `ffmpeg` on `PATH` for its
 FLAC decoder. Each run directory represents one dataset and split.

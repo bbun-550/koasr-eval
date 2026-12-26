@@ -10,9 +10,9 @@ import pytest
 import yaml
 
 from koasr_eval import cli
-from koasr_eval.data import manifest
+from koasr_eval.data import inference_audio, manifest
 from koasr_eval.metrics.scoring import score_files
-from koasr_eval.runner import evaluation
+from koasr_eval.runner import evaluation, inference
 
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = json.loads((ROOT / "examples/artifacts/v0.1/sample-bundle.json").read_text())
@@ -390,3 +390,75 @@ def test_cli_rejects_invalid_config_and_hashes(cli_checkout, capsys) -> None:
     assert cli.main([*score_args, "--synthetic"]) == 1
     assert "resolved dataset/split differs from run" in capsys.readouterr().err
     assert not (run_dir / "score-001").exists()
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_cli_predict_round_trip(cli_checkout, monkeypatch, capsys, failure: bool) -> None:
+    config, run_dir, rows, _ = cli_checkout
+    dataset, split = rows[0]["dataset_id"], rows[0]["split"]
+    monkeypatch.setattr(inference, "COUNTS", {(dataset, split): 2})
+    monkeypatch.setattr(inference, "_scoring_commit", lambda _: "f" * 40)
+    if dataset == "zeroth-korean":
+        monkeypatch.setattr(inference_audio, "decode_flac", manifest.decode_flac)
+
+    class StubWhisper:
+        versions = {"mlx-whisper": "0.4.3"}
+
+        def __init__(self, model_config, _path):
+            assert model_config["decoding"]["language"] == "ko"
+            assert model_config["precision"] == "float16"
+
+        def transcribe(self, pcm):
+            if pcm == PCM[0]:
+                if failure:
+                    raise RuntimeError("injected inference error")
+                return "가 다"
+            assert pcm == PCM[1]
+            return "다라마"
+
+    monkeypatch.setattr(inference, "MlxWhisper", StubWhisper)
+    assert (
+        cli.main(
+            [
+                "prepare",
+                "--config",
+                str(config),
+                "--run-dir",
+                str(run_dir),
+                "--model-config",
+                str(ROOT / "configs/models/whisper/mlx-small.yaml"),
+            ]
+        )
+        == 0
+    )
+    capsys.readouterr()
+    predict = ["predict", "--run-dir", str(run_dir), "--model-dir", str(run_dir)]
+    assert cli.main(predict) == (3 if failure else 0)
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["prediction_statuses"] == ({"ok": 1, "failed": 1} if failure else {"ok": 2})
+    assert cli.main(predict) == 1
+    assert "overwrite" in capsys.readouterr().err
+    assert cli.main(["score", "--run-dir", str(run_dir), "--synthetic"]) == (3 if failure else 0)
+    result = json.loads(capsys.readouterr().out)
+    if failure:
+        assert result["retry_samples"] == [
+            {
+                "sample_id": rows[0]["sample_id"],
+                "status": "failed",
+                "error_code": "inference_failed",
+            }
+        ]
+        assert not (run_dir / "score-001" / "report.json").exists()
+    else:
+        report = json.loads((run_dir / "score-001" / "report.json").read_text())
+        assert report["protocol_results"]["P3"]["error_rate"] == pytest.approx(1 / 5)
+
+
+def test_inference_rejects_changed_audio(source_bundle) -> None:
+    dataset, _, rows = source_bundle
+    if dataset == "ksponspeech":
+        payload = PCM[0] + b"\xff"
+    else:
+        payload = flac_streaminfo_fixture(len(PCM[0]) // 2)
+    with pytest.raises(ValueError, match="source audio checksum mismatch"):
+        inference_audio.verified_pcm(rows[0], payload + b"\x00")

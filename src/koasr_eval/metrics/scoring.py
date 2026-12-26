@@ -117,7 +117,8 @@ def _load_records(path: Path, validator: Draft202012Validator) -> dict[str, dict
     return records
 
 
-def _validate_config(config: dict) -> None:
+def validate_scoring_config(config: dict) -> None:
+    """Validate the resolved protocol against the scorer's frozen policy."""
     protocol = config.get("protocol", config)
     if not isinstance(protocol, dict):
         raise ValueError("resolved config must contain protocol fields")
@@ -193,7 +194,14 @@ def _prepare(
     config = yaml.safe_load(resolved_config_path.read_text(encoding="utf-8"))
     if not isinstance(config, dict):
         raise ValueError("resolved configuration must be a mapping")
-    _validate_config(config)
+    validate_scoring_config(config)
+    if "evaluation_input" in config:
+        selection = config["evaluation_input"]
+        if not isinstance(selection, dict) or (
+            selection.get("dataset_id"),
+            selection.get("split"),
+        ) != (run["dataset_id"], run["split"]):
+            raise ValueError("resolved dataset/split differs from run")
     manifest = _load_records(manifest_path, _validator(schema_dir, "manifest"))
     predictions = _load_records(predictions_path, _validator(schema_dir, "prediction"))
     if not manifest:

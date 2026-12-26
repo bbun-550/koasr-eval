@@ -393,9 +393,12 @@ def test_cli_rejects_invalid_config_and_hashes(cli_checkout, capsys) -> None:
 
 
 @pytest.mark.parametrize("failure", [False, True])
-def test_cli_predict_round_trip(cli_checkout, monkeypatch, capsys, failure: bool) -> None:
+@pytest.mark.parametrize("model_size", ["small", "medium"])
+def test_cli_predict_round_trip(cli_checkout, monkeypatch, capsys, failure, model_size) -> None:
     config, run_dir, rows, _ = cli_checkout
     dataset, split = rows[0]["dataset_id"], rows[0]["split"]
+    model_path = ROOT / "configs/models/whisper" / f"mlx-{model_size}.yaml"
+    model = yaml.safe_load(model_path.read_text(encoding="utf-8"))
     monkeypatch.setattr(inference, "COUNTS", {(dataset, split): 2})
     monkeypatch.setattr(inference, "_scoring_commit", lambda _: "f" * 40)
     if dataset == "zeroth-korean":
@@ -405,6 +408,7 @@ def test_cli_predict_round_trip(cli_checkout, monkeypatch, capsys, failure: bool
         versions = {"mlx-whisper": "0.4.3"}
 
         def __init__(self, model_config, _path):
+            assert model_config == model
             assert model_config["decoding"]["language"] == "ko"
             assert model_config["precision"] == "float16"
 
@@ -426,7 +430,7 @@ def test_cli_predict_round_trip(cli_checkout, monkeypatch, capsys, failure: bool
                 "--run-dir",
                 str(run_dir),
                 "--model-config",
-                str(ROOT / "configs/models/whisper/mlx-small.yaml"),
+                str(model_path),
             ]
         )
         == 0
@@ -436,6 +440,9 @@ def test_cli_predict_round_trip(cli_checkout, monkeypatch, capsys, failure: bool
     assert cli.main(predict) == (3 if failure else 0)
     summary = json.loads(capsys.readouterr().out)
     assert summary["prediction_statuses"] == ({"ok": 1, "failed": 1} if failure else {"ok": 2})
+    run = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+    assert run["model_id"] == model["model_id"]
+    assert run["model_revision"] == model["model_revision"]
     assert cli.main(predict) == 1
     assert "overwrite" in capsys.readouterr().err
     assert cli.main(["score", "--run-dir", str(run_dir), "--synthetic"]) == (3 if failure else 0)

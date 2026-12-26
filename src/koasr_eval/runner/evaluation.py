@@ -9,8 +9,10 @@ from pathlib import Path
 
 import yaml
 
+from koasr_eval.data.development import DEV_SPLITS, development_records
 from koasr_eval.data.manifest import CONFIG_NAMES, EVALUATION_SPLITS, build_records, file_sha256
 from koasr_eval.metrics.scoring import PROTOCOL_VERSION, score_files, validate_scoring_config
+from koasr_eval.models.mlx_whisper import validate_model
 
 
 def _local_run_dir(repo: Path, path: Path) -> Path:
@@ -21,7 +23,15 @@ def _local_run_dir(repo: Path, path: Path) -> Path:
     return run_dir
 
 
-def prepare_run(repo: Path, config_path: Path, data_root: Path, run_path: Path) -> dict:
+def prepare_run(
+    repo: Path,
+    config_path: Path,
+    data_root: Path,
+    run_path: Path,
+    *,
+    model_config: Path | None = None,
+    development_manifest: Path | None = None,
+) -> dict:
     """Prepare manifest and resolved configuration and return their handoff hashes."""
     run_dir = _local_run_dir(repo, run_path)
     if run_dir.exists():
@@ -36,7 +46,12 @@ def prepare_run(repo: Path, config_path: Path, data_root: Path, run_path: Path) 
     ):
         raise ValueError("config requires string fields dataset_id, split and protocol_version")
     dataset, split = selection["dataset_id"], selection["split"]
-    if split not in EVALUATION_SPLITS.get(dataset, ()):
+    allowed = (
+        split in EVALUATION_SPLITS.get(dataset, ())
+        if development_manifest is None
+        else (DEV_SPLITS.get(dataset) == split)
+    )
+    if not allowed:
         raise ValueError("unsupported evaluation dataset/split")
     if selection["protocol_version"] != PROTOCOL_VERSION:
         raise ValueError(f"supported protocol_version is {PROTOCOL_VERSION}")
@@ -52,7 +67,17 @@ def prepare_run(repo: Path, config_path: Path, data_root: Path, run_path: Path) 
         "protocol": yaml.safe_load(protocol_path.read_text(encoding="utf-8")),
     }
     validate_scoring_config(resolved)
-    records = build_records(data_root, dataset, split, dataset_config_dir)
+    if model_config is not None:
+        resolved["model"] = validate_model(yaml.safe_load(model_config.read_text(encoding="utf-8")))
+    if development_manifest is None:
+        records = build_records(data_root, dataset, split, dataset_config_dir)
+    else:
+        resolved["development_manifest_sha256"] = file_sha256(development_manifest)
+        records = development_records(
+            development_manifest,
+            dataset,
+            yaml.safe_load(dataset_config.read_text(encoding="utf-8")),
+        )
     if file_sha256(dataset_config) != contract_hash:
         raise ValueError("dataset contract changed during manifest preparation")
 

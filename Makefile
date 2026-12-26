@@ -4,7 +4,7 @@ UV ?= uv
 
 setup:
 	$(UV) python install 3.12
-	$(UV) sync --all-extras --dev --locked
+	$(UV) sync --extra data --extra dev --locked
 
 lint:
 	$(UV) run ruff check .

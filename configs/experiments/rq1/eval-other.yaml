@@ -1,0 +1,3 @@
+dataset_id: ksponspeech
+split: eval_other
+protocol_version: v0.3-pilot

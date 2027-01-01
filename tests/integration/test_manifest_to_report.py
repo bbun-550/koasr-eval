@@ -393,25 +393,30 @@ def test_cli_rejects_invalid_config_and_hashes(cli_checkout, capsys) -> None:
 
 
 @pytest.mark.parametrize("failure", [False, True])
-@pytest.mark.parametrize("model_size", ["small", "medium"])
+@pytest.mark.parametrize("model_size", ["small", "medium", "qwen", "cohere"])
 def test_cli_predict_round_trip(cli_checkout, monkeypatch, capsys, failure, model_size) -> None:
     config, run_dir, rows, _ = cli_checkout
     dataset, split = rows[0]["dataset_id"], rows[0]["split"]
     model_path = ROOT / "configs/models/whisper" / f"mlx-{model_size}.yaml"
+    whisper = model_size in ("small", "medium")
+    if not whisper:
+        model_path = ROOT / "configs/models/asr" / f"{model_size}.yaml"
     model = yaml.safe_load(model_path.read_text(encoding="utf-8"))
     monkeypatch.setattr(inference, "COUNTS", {(dataset, split): 2})
     monkeypatch.setattr(inference, "_scoring_commit", lambda _: "f" * 40)
     if dataset == "zeroth-korean":
         monkeypatch.setattr(inference_audio, "decode_flac", manifest.decode_flac)
 
-    class StubWhisper:
+    class StubModel:
         versions = {"mlx-whisper": "0.4.3"}
         recovered_windows = 0
 
         def __init__(self, model_config, _path):
             assert model_config == model
-            assert model_config["decoding"]["language"] == "ko"
-            assert model_config["precision"] == "float16"
+            assert model_config["decoding"]["language"] == (
+                "Korean" if model_size == "qwen" else "ko"
+            )
+            assert model_config["precision"] == ("float16" if whisper else "bfloat16")
 
         def transcribe(self, pcm):
             if pcm == PCM[0]:
@@ -421,7 +426,7 @@ def test_cli_predict_round_trip(cli_checkout, monkeypatch, capsys, failure, mode
             assert pcm == PCM[1]
             return "다라마"
 
-    monkeypatch.setattr(inference, "MlxWhisper", StubWhisper)
+    monkeypatch.setattr(inference, "MlxWhisper" if whisper else "MlxAsr", StubModel)
     assert (
         cli.main(
             [

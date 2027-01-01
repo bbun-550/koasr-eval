@@ -17,7 +17,8 @@ from koasr_eval.data.development import DEV_MANIFEST_SHA256, DEV_SPLITS
 from koasr_eval.data.inference_audio import audio_payloads, verified_pcm
 from koasr_eval.data.manifest import CONFIG_NAMES, file_sha256
 from koasr_eval.metrics.scoring import COUNTS, _load_records, _validator, validate_scoring_config
-from koasr_eval.models.mlx_whisper import WINDOW_RECOVERY, MlxWhisper, validate_model
+from koasr_eval.models.mlx_asr import MlxAsr, validate_model
+from koasr_eval.models.mlx_whisper import WINDOW_RECOVERY, MlxWhisper
 from koasr_eval.runner.evaluation import _local_run_dir, _scoring_commit
 
 
@@ -29,7 +30,7 @@ def _line(data: dict) -> str:
     return json.dumps(data, ensure_ascii=False, sort_keys=True, allow_nan=False) + "\n"
 
 
-def _predict_one(model: MlxWhisper, row: dict, payload: bytes | None, run_id: str) -> dict:
+def _predict_one(model: MlxWhisper | MlxAsr, row: dict, payload: bytes | None, run_id: str) -> dict:
     prediction = {
         "schema_version": "0.1.0",
         "run_id": run_id,
@@ -106,7 +107,8 @@ def predict_run(repo: Path, run_path: Path, data_root: Path, model_dir: Path) ->
     contract = yaml.safe_load(contract_path.read_text(encoding="utf-8"))
     commit = _scoring_commit(repo)
     started_at = _now()
-    model = MlxWhisper(model_config, model_dir)
+    whisper = model_config["backend"] == "mlx-whisper"
+    model = (MlxWhisper if whisper else MlxAsr)(model_config, model_dir)
     run_id = uuid4().hex
     totals: Counter[str] = Counter()
     failure = None
@@ -120,7 +122,7 @@ def predict_run(repo: Path, run_path: Path, data_root: Path, model_dir: Path) ->
                         "platform": platform.platform(),
                         "python_version": platform.python_version(),
                         "device": model_config["device"],
-                        "window_recovery": WINDOW_RECOVERY,
+                        "window_recovery": WINDOW_RECOVERY if whisper else None,
                     }
                 )
             )
@@ -171,6 +173,6 @@ def predict_run(repo: Path, run_path: Path, data_root: Path, model_dir: Path) ->
         "status": run["status"],
         "run_kind": run["run_kind"],
         "prediction_statuses": dict(totals),
-        "recovered_windows": model.recovered_windows,
+        "recovered_windows": model.recovered_windows if whisper else 0,
         "failure_reason": failure,
     }

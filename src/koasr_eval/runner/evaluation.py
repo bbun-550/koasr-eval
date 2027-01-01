@@ -12,7 +12,7 @@ import yaml
 from koasr_eval.data.development import DEV_SPLITS, development_records
 from koasr_eval.data.manifest import CONFIG_NAMES, EVALUATION_SPLITS, build_records, file_sha256
 from koasr_eval.metrics.scoring import PROTOCOL_VERSION, score_files, validate_scoring_config
-from koasr_eval.models.mlx_whisper import validate_model
+from koasr_eval.models.mlx_asr import validate_model
 
 
 def _local_run_dir(repo: Path, path: Path) -> Path:

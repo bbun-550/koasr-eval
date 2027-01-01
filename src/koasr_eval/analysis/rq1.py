@@ -150,8 +150,17 @@ def _speaker_map(parquet_path: Path, repo: Path, ids: set[str]) -> tuple[dict, s
     return mapping, pinned
 
 
-def _paired_vectors(a: Bundle, b: Bundle) -> tuple[set[str], dict[str, tuple[int, ...]]]:
-    if any(a.report[k] != b.report[k] for k in REPORT_KEYS) or a.provenance != b.provenance:
+def _paired_vectors(
+    a: Bundle, b: Bundle, *, cross_family: bool = False
+) -> tuple[set[str], dict[str, tuple[int, ...]]]:
+    keys = REPORT_KEYS
+    settings_a, settings_b = a.provenance, b.provenance
+    if cross_family:
+        # Commits may include adapter changes. Keep scorer/normalizer versions and all
+        # non-model resolved configuration (including dataset and protocol pins) equal.
+        keys = tuple(key for key in REPORT_KEYS if key != "scoring_code_commit")
+        settings_a, settings_b = (bundle.provenance["resolved"] for bundle in (a, b))
+    if any(a.report[k] != b.report[k] for k in keys) or settings_a != settings_b:
         raise ValueError("reports differ in split, protocol, scorer or controlled settings")
     if (
         a.report["source_artifacts"]["manifest_sha256"]

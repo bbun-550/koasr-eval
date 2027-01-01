@@ -45,3 +45,46 @@ def test_cluster_sums_equal_exhaustive_whole_cluster_resampling() -> None:
 
 def test_linear_quantile() -> None:
     assert _percentile([0.0, 2.0], 0.25) == 0.5
+
+
+def test_cross_family_pairs_keep_the_scoring_contract():
+    from dataclasses import replace
+
+    from koasr_eval.analysis.rq1 import REPORT_KEYS, Bundle, Score, _paired_vectors
+
+    counts = dict(
+        substitutions=0,
+        deletions=0,
+        insertions=0,
+        reference_units=1,
+        included_samples=1,
+        excluded_samples=0,
+        exclusion_reasons={},
+        error_rate=0.0,
+    )
+    protocols = ("P1", "P2", "P3")
+    report = {
+        **dict.fromkeys(REPORT_KEYS, "fixed"),
+        "total_samples": 1,
+        "model_id": "model-a",
+        "model_revision": "a",
+        "source_artifacts": {"manifest_sha256": "paired"},
+        "protocol_results": {p: counts for p in protocols},
+    }
+    scores = {("utt", p): Score("scored", None, (0, 0, 0, 1)) for p in protocols}
+    a = Bundle(report, "a", {"resolved": {"protocol": "v0.3"}, "environment": "first"}, scores)
+    b = Bundle(
+        {**report, "model_id": "model-b", "scoring_code_commit": "new"},
+        "b",
+        {**a.provenance, "environment": "second"},
+        scores,
+    )
+    with pytest.raises(ValueError, match="controlled settings"):
+        _paired_vectors(a, b)
+    assert _paired_vectors(a, b, cross_family=True)[0] == {"utt"}
+    wrong = replace(b, provenance={**b.provenance, "resolved": {"protocol": "changed"}})
+    with pytest.raises(ValueError, match="controlled settings"):
+        _paired_vectors(a, wrong, cross_family=True)
+    wrong = replace(b, scores={**scores, ("utt", "P2"): Score("scored", None, (0, 0, 0, 2))})
+    with pytest.raises(ValueError, match="denominators"):
+        _paired_vectors(a, wrong, cross_family=True)

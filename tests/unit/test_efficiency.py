@@ -53,3 +53,44 @@ def test_paired_summary_rejects_swapped_order(tmp_path):
     bench["save"](target, result)
     with pytest.raises(ValueError, match="unpaired"):
         bench["paired"](tmp_path, 4)
+
+
+def test_four_model_order_balances_position_and_predecessor():
+    orders = bench["ORDERS"]
+    names = set(bench["FOUR"])
+    for position in zip(*orders):
+        assert set(position) == names
+    assert {(a, b) for order in orders for a, b in zip(order, order[1:])} == {
+        (a, b) for a in names for b in names if a != b
+    }
+
+
+def test_four_model_pilot_checks_reference_hash(tmp_path):
+    ids = ["a", "b", "c", "d"]
+    plan = {
+        "orders": bench["ORDERS"],
+        "measured": ids,
+        "audio": {k: {"seconds": 1} for k in ids},
+        "expected_text": {m: dict.fromkeys(ids, "ok") for m in bench["FOUR"]},
+    }
+    path = tmp_path / "plan.json"
+    bench["save"](path, plan)
+    order = ids.copy()
+    bench["random"].Random(bench["SEED"]).shuffle(order)
+    for name in bench["FOUR"]:
+        records = [{"id": k, "latency_s": 0.2, "audio_s": 1, "text_sha256": "ok"} for k in order]
+        if name == "cohere":
+            records[-1]["text_sha256"] = "different"
+        bench["save"](
+            tmp_path / f"round-0-{name}.json",
+            {
+                "round": 0,
+                "model": name,
+                "records": records,
+                "rss_bytes": 100,
+                "peak_bytes": 50,
+                "plan_sha256": bench["file_sha256"](path),
+            },
+        )
+    with pytest.raises(ValueError, match="cohere transcription"):
+        bench["paired"](tmp_path, 0)

@@ -21,11 +21,19 @@ import yaml
 
 from koasr_eval.data.inference_audio import audio_payloads, verified_pcm
 from koasr_eval.data.manifest import CONFIG_NAMES, file_sha256
+from koasr_eval.models.mlx_asr import MlxAsr
 from koasr_eval.models.mlx_whisper import WINDOW_RECOVERY, MlxWhisper
 
 SPLITS = {"eval-clean": "002", "eval-other": "001", "zeroth-test": "001"}
 SEED = 340100
 GIB = 2**30
+FOUR = ("small", "medium", "qwen", "cohere")
+ORDERS = (
+    ("small", "medium", "cohere", "qwen"),
+    ("medium", "qwen", "small", "cohere"),
+    ("qwen", "cohere", "medium", "small"),
+    ("cohere", "small", "qwen", "medium"),
+)
 
 
 def save(path, obj):
@@ -97,6 +105,59 @@ def prepare(args, split, cache, out):
         },
         "script_sha256": file_sha256(Path(__file__)),
     }
+    if args.baseline:
+        baseline_path = args.baseline / split / "plan.json"
+        original = load(baseline_path)
+        for key in ("split", "seed", "manifest_sha256", "audio", "warm", "measured", "models"):
+            if plan[key] != original[key]:
+                raise ValueError(f"WBS 3.4 plan mismatch: {key}")
+        plan["baseline_plan_sha256"] = file_sha256(baseline_path)
+        plan["orders"] = ORDERS
+        plan["expected_text"] = {}
+        plan["environments"] = {}
+        for model in FOUR:
+            folder = (
+                f"wbs-3.3-{split}-{model}-{SPLITS[split]}"
+                if model in ("small", "medium")
+                else f"formal-{split}-{model}-001"
+            )
+            run = args.assets / "outputs/runs" / folder
+            report = load(run / "score-001/report.json")
+            pins = report["source_artifacts"]
+            if (
+                report["status"] != "completed"
+                or report["report_kind"] != "evaluation"
+                or pins["manifest_sha256"] != plan["manifest_sha256"]
+                or any(
+                    file_sha256(run / f) != pins[k]
+                    for f, k in (
+                        ("manifest.jsonl", "manifest_sha256"),
+                        ("predictions.jsonl", "predictions_sha256"),
+                        ("resolved-config.yaml", "resolved_config_sha256"),
+                    )
+                )
+            ):
+                raise ValueError("official inputs differ")
+            cfg = yaml.safe_load((run / "resolved-config.yaml").read_text())["model"]
+            if any(report[k] != cfg[k] for k in ("model_id", "model_revision")):
+                raise ValueError("unexpected model revision")
+            plan["models"][model] = cfg
+            plan["environments"][model] = load(run / "inference-environment.json")
+            expected = {}
+            seconds = 0.0
+            for line in (run / "predictions.jsonl").read_text().splitlines():
+                row = json.loads(line)
+                key = row["sample_id"]
+                if key in wanted:
+                    if row["status"] != "ok" or key in expected:
+                        raise ValueError("invalid official prediction")
+                    expected[key] = hashlib.sha256(row["hypothesis_raw"].encode()).hexdigest()
+                    if key in measured:
+                        seconds += row["inference_seconds"]
+            if expected.keys() != wanted:
+                raise ValueError("incomplete official predictions")
+            plan["expected_text"][model] = expected
+            estimates[model] = seconds * 4
     save(out / "plan.json", plan)
     print(split, "estimated inference minutes", round(sum(estimates.values()) / 60, 1), flush=True)
 
@@ -120,7 +181,14 @@ def worker(args):
     plan = load(args.output / "plan.json")
     config = plan["models"][args.model]
     checkpoint = f"whisper-{args.model}-{config['model_revision'][:7]}"
-    model = MlxWhisper(config, args.assets / "checkpoints" / checkpoint)
+    whisper = args.model in ("small", "medium")
+    if whisper:
+        model = MlxWhisper(config, args.assets / "checkpoints" / checkpoint)
+    else:
+        snapshot = args.hub / ("models--" + config["model_id"].replace("/", "--")) / "snapshots"
+        model = MlxAsr(config, snapshot / config["model_revision"])
+    if "environments" in plan and model.versions != plan["environments"][args.model]["packages"]:
+        raise ValueError("runtime differs from the official model environment")
     ids = plan["measured"].copy()
     random.Random(SEED + args.round).shuffle(ids)
     if args.round == 0:
@@ -137,7 +205,7 @@ def worker(args):
     mx.synchronize()
     baseline = mx.get_active_memory()
     mx.reset_peak_memory()
-    recovered = model.recovered_windows
+    recovered = model.recovered_windows if whisper else 0
     records = []
     for key in ids:
         audio = pcm[key]
@@ -170,8 +238,8 @@ def worker(args):
         "packages": model.versions,
         "python": platform.python_version(),
         "os": platform.platform(),
-        "recovery_policy": WINDOW_RECOVERY,
-        "recovered_windows": model.recovered_windows - recovered,
+        "recovery_policy": WINDOW_RECOVERY if whisper else None,
+        "recovered_windows": model.recovered_windows - recovered if whisper else 0,
         "power": [before, power()],
     }
     save(args.output / f"round-{args.round}-{args.model}.json", result)
@@ -191,7 +259,7 @@ def paired(out, iteration):
     if not iteration:
         expected = expected[:4]
     result = {}
-    for name in ("small", "medium"):
+    for name in FOUR if "orders" in plan else ("small", "medium"):
         row = load(out / f"round-{iteration}-{name}.json")
         if (
             row["model"] != name
@@ -200,6 +268,12 @@ def paired(out, iteration):
             or [r["id"] for r in row["records"]] != expected
         ):
             raise ValueError("unpaired observations")
+        if "expected_text" in plan and any(
+            r["text_sha256"] != plan["expected_text"][name][r["id"]]
+            or r["audio_s"] != plan["audio"][r["id"]]["seconds"]
+            for r in row["records"]
+        ):
+            raise ValueError(f"{name} transcription or duration differs from the official run")
         lat = [r["latency_s"] for r in row["records"]]
         result[name] = {
             "rtf": sum(lat) / sum(plan["audio"][key]["seconds"] for key in expected),
@@ -214,7 +288,7 @@ def paired(out, iteration):
 def summarize(out):
     rounds = [paired(out, i) for i in range(1, 5)]
     table = {}
-    for model in ("small", "medium"):
+    for model in rounds[0]:
         row = {}
         for metric in rounds[0][model]:
             values = [item[model][metric] for item in rounds]
@@ -225,7 +299,11 @@ def summarize(out):
             if metric.endswith("_gib"):
                 row[metric + "_max"] = max(values)
         table[model] = row
-    table["medium/small"] = {k: table["medium"][k] / v for k, v in table["small"].items()}
+    if "qwen" in table:
+        for model in FOUR:
+            table[model + "/medium"] = {k: v / table["medium"][k] for k, v in table[model].items()}
+    else:
+        table["medium/small"] = {k: table["medium"][k] / v for k, v in table["small"].items()}
     with (out / "comparison.csv").open("x", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=["model", *table["small"]])
         writer.writeheader()
@@ -237,7 +315,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("assets", "data-root", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
-    parser.add_argument("--model", choices=["small", "medium"])
+    parser.add_argument("--baseline", type=Path, help="WBS 3.4 run root for four-model mode")
+    parser.add_argument("--asr-python", default=sys.executable, help="pinned mlx-audio Python")
+    parser.add_argument("--hub", type=Path, default=Path.home() / ".cache/huggingface/hub")
+    parser.add_argument("--model", choices=FOUR)
     parser.add_argument("--cache", type=Path)
     parser.add_argument("--round", type=int, choices=range(5))
     args = parser.parse_args()
@@ -256,11 +337,13 @@ def main():
                 out = args.output / split
                 for i in stage:
                     models = ("medium", "small") if i in (2, 3) else ("small", "medium")
+                    if args.baseline:
+                        models = ORDERS[i - 1] if i else FOUR
                     for model in models:
                         print(split, "round", i, model, flush=True)
                         subprocess.run(
                             [
-                                sys.executable,
+                                sys.executable if model in ("small", "medium") else args.asr_python,
                                 __file__,
                                 "--assets",
                                 str(args.assets),
@@ -268,6 +351,8 @@ def main():
                                 str(args.data_root),
                                 "--output",
                                 str(out),
+                                "--hub",
+                                str(args.hub),
                                 "--cache",
                                 str(cache),
                                 "--round",
@@ -281,7 +366,7 @@ def main():
                 if stage != [0]:
                     summarize(out)
             if stage == [0]:
-                print("All six pilot runs validated", flush=True)
+                print("All pilot runs validated", flush=True)
 
 
 if __name__ == "__main__":
